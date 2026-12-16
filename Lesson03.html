@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atelier Telemetry — IoT Device Monitoring</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    colors: {
+                        alabaster: '#FAF9F6',
+                        hairline: '#E7E5E4',
+                        ink: '#1C1917',
+                        muted: '#78716C',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #FAF9F6;
+            color: #1C1917;
+        }
+
+        /* Minimal architectural range slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 3px;
+            border-radius: 9999px;
+            background: #E7E5E4;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -5.5px;
+            background-color: #1C1917;
+            height: 14px;
+            width: 14px;
+            border-radius: 9999px;
+            border: 2px solid #FFFFFF;
+            box-shadow: 0 1px 4px rgba(28, 25, 23, 0.25);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+            background-color: #44403C;
+        }
+        input[type="range"]:disabled::-webkit-slider-thumb {
+            background-color: #A8A29E;
+            box-shadow: none;
+        }
+
+        /* Subtle custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #FAF9F6;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D6D3D1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #A8A29E;
+        }
+    </style>
+</head>
+<body class="bg-alabaster text-ink font-sans min-h-screen antialiased selection:bg-stone-200 selection:text-ink">
+
+    <!-- Main Architectural Container -->
+    <div class="max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-8">
+
+        <!-- Header Bar -->
+        <header class="bg-white border border-hairline rounded-2xl p-6 sm:p-7 shadow-[0_1px_3px_rgba(28,25,23,0.03)] flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+            <div class="flex items-start sm:items-center gap-4">
+                <div id="system-status-indicator" class="w-11 h-11 rounded-xl bg-stone-50 border border-hairline flex items-center justify-center text-stone-800 shrink-0 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-3">
+                        <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-ink">Environmental Telemetry & Control</h1>
+                        <span id="power-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-mono font-medium rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                            <span id="power-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                            ACTIVE
+                        </span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-muted mt-1">Precision sensor thresholds, energy load analytics & automated thermal protection</p>
+                </div>
+            </div>
+
+            <!-- Global Sequence Controls -->
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button onclick="resetAllSensors()" class="preset-btn px-3.5 py-2 text-xs font-medium rounded-xl bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">
+                    Reset Baseline
+                </button>
+                <button id="sequence-btn" onclick="toggleSequenceSimulation()" class="px-4 py-2 text-xs font-medium rounded-xl bg-ink hover:bg-stone-800 text-white shadow-sm transition flex items-center gap-2">
+                    <svg id="sequence-icon-play" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    <svg id="sequence-icon-stop" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <rect x="6" y="6" width="12" height="12"></rect>
+                    </svg>
+                    <span id="sequence-btn-label">Simulate Sequence</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- CRITICAL SHUTDOWN WARNING BANNER (Triggered when temp >= 50) -->
+        <section id="critical-alert-banner" class="hidden bg-rose-50/90 border border-rose-300 rounded-2xl p-6 shadow-sm transition-all">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-5">
+                <div class="flex items-start gap-4">
+                    <div class="w-10 h-10 rounded-xl bg-white border border-rose-200 flex items-center justify-center text-rose-700 shrink-0 mt-0.5">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2.5">
+                            <span class="text-[11px] font-mono font-semibold uppercase tracking-wider text-rose-700">
+                                Thermal Limit Exceeded
+                            </span>
+                            <span class="text-stone-300">•</span>
+                            <span id="alert-temp-readout" class="text-xs font-mono text-rose-800">52°C (≥ 50°C Threshold)</span>
+                        </div>
+                        <h2 class="text-base sm:text-lg font-semibold text-rose-950 mt-1">
+                            Warning: PLZ SHUTDOWN YOUR DEVICE
+                        </h2>
+                        <p class="text-xs sm:text-sm text-rose-800/90 mt-0.5">
+                            Core temperature has reached critical operating limits. Immediate power isolation is advised.
+                        </p>
+                    </div>
+                </div>
+                <div class="shrink-0">
+                    <button onclick="initiateShutdown()" class="w-full md:w-auto px-5 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 active:scale-[0.99] text-white font-medium text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+                        </svg>
+                        Initiate Shutdown
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- POWERED-OFF STANDBY BANNER -->
+        <section id="shutdown-state-banner" class="hidden bg-white border border-stone-300 rounded-2xl p-6 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 rounded-xl bg-stone-100 border border-hairline flex items-center justify-center text-stone-500 shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-semibold text-ink">System in Powered-Off Standby</h2>
+                        <p class="text-xs sm:text-sm text-muted mt-0.5">Active loads disconnected and sensor telemetry suspended. Restore power once thermal conditions stabilize.</p>
+                    </div>
+                </div>
+                <button onclick="restorePower()" class="px-5 py-2.5 rounded-xl bg-ink hover:bg-stone-800 text-white font-medium text-xs sm:text-sm transition flex items-center justify-center gap-2 shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+                    </svg>
+                    Restore Power
+                </button>
+            </div>
+        </section>
+
+        <!-- SENSOR MONITORING CARDS (Temperature, Humidity, Water Level) -->
+        <section id="sensors-container" class="grid grid-cols-1 md:grid-cols-3 gap-6 transition-opacity duration-300">
+            
+            <!-- 1. Temperature Card -->
+            <div id="card-temp" class="bg-white border border-hairline rounded-2xl p-6 shadow-[0_1px_3px_rgba(28,25,23,0.03)] flex flex-col justify-between transition-colors">
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-medium uppercase tracking-wider text-muted">Temperature</span>
+                        <span id="badge-temp" class="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                            Normal
+                        </span>
+                    </div>
+
+                    <!-- Primary Metric -->
+                    <div class="mt-5 flex items-baseline justify-between">
+                        <div>
+                            <span id="val-temp" class="text-4xl font-semibold font-mono tracking-tight text-ink">25</span>
+                            <span class="text-base font-mono text-muted ml-1">°C</span>
+                        </div>
+                        <span class="text-[11px] font-mono text-stone-400">≤15 Low · ≥30 Rise · ≥40 High</span>
+                    </div>
+
+                    <!-- Linear Progress Indicator -->
+                    <div class="mt-4 w-full bg-stone-100 h-1.5 rounded-full overflow-hidden">
+                        <div id="bar-temp" class="h-full bg-emerald-600 rounded-full transition-all duration-200" style="width: 35.7%;"></div>
+                    </div>
+
+                    <!-- Sensor-Level Quick Test Presets -->
+                    <div class="mt-5 pt-4 border-t border-stone-100">
+                        <div class="text-[11px] text-muted mb-2">Threshold Presets</div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button onclick="setSensorValue('temp', 10)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">Low (10)</button>
+                            <button onclick="setSensorValue('temp', 25)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">Norm (25)</button>
+                            <button onclick="setSensorValue('temp', 35)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">Rise (35)</button>
+                            <button onclick="setSensorValue('temp', 45)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">High (45)</button>
+                            <button onclick="setSensorValue('temp', 52)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-rose-50 hover:bg-rose-100/80 text-rose-800 border border-rose-200 transition">Crit (52)</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Fine Manual Control -->
+                <div class="mt-5 pt-4 border-t border-stone-100 space-y-2.5">
+                    <div class="flex items-center justify-between text-xs text-muted">
+                        <label for="slider-temp">Manual Calibration</label>
+                        <input id="input-temp" type="number" min="0" max="70" value="25" class="w-16 px-2 py-1 text-right font-mono text-xs bg-alabaster border border-hairline rounded-lg text-ink focus:outline-none focus:border-stone-500">
+                    </div>
+                    <input id="slider-temp" type="range" min="0" max="70" value="25" class="w-full">
+                </div>
+            </div>
+
+            <!-- 2. Humidity Card -->
+            <div id="card-humidity" class="bg-white border border-hairline rounded-2xl p-6 shadow-[0_1px_3px_rgba(28,25,23,0.03)] flex flex-col justify-between transition-colors">
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-medium uppercase tracking-wider text-muted">Humidity</span>
+                        <span id="badge-humidity" class="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                            Normal
+                        </span>
+                    </div>
+
+                    <!-- Primary Metric -->
+                    <div class="mt-5 flex items-baseline justify-between">
+                        <div>
+                            <span id="val-humidity" class="text-4xl font-semibold font-mono tracking-tight text-ink">25</span>
+                            <span class="text-base font-mono text-muted ml-1">%</span>
+                        </div>
+                        <span class="text-[11px] font-mono text-stone-400">≤15 Low · ≥40 Rise · ≥50 High</span>
+                    </div>
+
+                    <!-- Linear Progress Indicator -->
+                    <div class="mt-4 w-full bg-stone-100 h-1.5 rounded-full overflow-hidden">
+                        <div id="bar-humidity" class="h-full bg-emerald-600 rounded-full transition-all duration-200" style="width: 25%;"></div>
+                    </div>
+
+                    <!-- Sensor-Level Quick Test Presets -->
+                    <div class="mt-5 pt-4 border-t border-stone-100">
+                        <div class="text-[11px] text-muted mb-2">Threshold Presets</div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button onclick="setSensorValue('humidity', 10)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">Low (10)</button>
+                            <button onclick="setSensorValue('humidity', 25)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">Norm (25)</button>
+                            <button onclick="setSensorValue('humidity', 45)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">Rise (45)</button>
+                            <button onclick="setSensorValue('humidity', 55)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">High (55)</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Fine Manual Control -->
+                <div class="mt-5 pt-4 border-t border-stone-100 space-y-2.5">
+                    <div class="flex items-center justify-between text-xs text-muted">
+                        <label for="slider-humidity">Manual Calibration</label>
+                        <input id="input-humidity" type="number" min="0" max="100" value="25" class="w-16 px-2 py-1 text-right font-mono text-xs bg-alabaster border border-hairline rounded-lg text-ink focus:outline-none focus:border-stone-500">
+                    </div>
+                    <input id="slider-humidity" type="range" min="0" max="100" value="25" class="w-full">
+                </div>
+            </div>
+
+            <!-- 3. Water Level Card -->
+            <div id="card-water" class="bg-white border border-hairline rounded-2xl p-6 shadow-[0_1px_3px_rgba(28,25,23,0.03)] flex flex-col justify-between transition-colors">
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-medium uppercase tracking-wider text-muted">Water Level</span>
+                        <span id="badge-water" class="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                            Normal
+                        </span>
+                    </div>
+
+                    <!-- Primary Metric -->
+                    <div class="mt-5 flex items-baseline justify-between">
+                        <div>
+                            <span id="val-water" class="text-4xl font-semibold font-mono tracking-tight text-ink">25</span>
+                            <span class="text-base font-mono text-muted ml-1">%</span>
+                        </div>
+                        <span class="text-[11px] font-mono text-stone-400">≤15 Low · ≥30 Rise · ≥40 High</span>
+                    </div>
+
+                    <!-- Linear Progress Indicator -->
+                    <div class="mt-4 w-full bg-stone-100 h-1.5 rounded-full overflow-hidden">
+                        <div id="bar-water" class="h-full bg-emerald-600 rounded-full transition-all duration-200" style="width: 25%;"></div>
+                    </div>
+
+                    <!-- Sensor-Level Quick Test Presets -->
+                    <div class="mt-5 pt-4 border-t border-stone-100">
+                        <div class="text-[11px] text-muted mb-2">Threshold Presets</div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button onclick="setSensorValue('water', 10)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">Low (10)</button>
+                            <button onclick="setSensorValue('water', 25)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">Norm (25)</button>
+                            <button onclick="setSensorValue('water', 35)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">Rise (35)</button>
+                            <button onclick="setSensorValue('water', 45)" class="preset-btn px-2.5 py-1 text-[11px] font-mono rounded-lg bg-alabaster hover:bg-stone-100 text-stone-700 border border-hairline transition">High (45)</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Fine Manual Control -->
+                <div class="mt-5 pt-4 border-t border-stone-100 space-y-2.5">
+                    <div class="flex items-center justify-between text-xs text-muted">
+                        <label for="slider-water">Manual Calibration</label>
+                        <input id="input-water" type="number" min="0" max="100" value="25" class="w-16 px-2 py-1 text-right font-mono text-xs bg-alabaster border border-hairline rounded-lg text-ink focus:outline-none focus:border-stone-500">
+                    </div>
+                    <input id="slider-water" type="range" min="0" max="100" value="25" class="w-full">
+                </div>
+            </div>
+
+        </section>
+
+        <!-- BOTTOM ROW: Energy Calculator + Device Dashboard & Telemetry Log -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- Energy Consumption Calculator (5 cols) -->
+            <div class="lg:col-span-5 bg-white border border-hairline rounded-2xl p-6 shadow-[0_1px_3px_rgba(28,25,23,0.03)] flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="text-sm font-semibold text-ink">Energy Consumption</h3>
+                            <p class="text-xs font-mono text-muted mt-0.5">calculate_energy(voltage, current, hours)</p>
+                        </div>
+                        <span id="power-draw-badge" class="px-2.5 py-1 text-xs font-mono rounded-lg bg-alabaster text-stone-700 border border-hairline">
+                            240 W
+                        </span>
+                    </div>
+
+                    <!-- Inputs Grid -->
+                    <div class="grid grid-cols-3 gap-3 mt-5">
+                        <div class="bg-alabaster border border-hairline rounded-xl p-3">
+                            <label for="calc-voltage" class="block text-[11px] font-medium text-muted mb-1">Voltage (V)</label>
+                            <input id="calc-voltage" type="number" min="0" step="0.1" value="24" class="w-full bg-transparent text-base font-mono font-semibold text-ink focus:outline-none">
+                        </div>
+                        <div class="bg-alabaster border border-hairline rounded-xl p-3">
+                            <label for="calc-current" class="block text-[11px] font-medium text-muted mb-1">Current (A)</label>
+                            <input id="calc-current" type="number" min="0" step="0.1" value="10" class="w-full bg-transparent text-base font-mono font-semibold text-ink focus:outline-none">
+                        </div>
+                        <div class="bg-alabaster border border-hairline rounded-xl p-3">
+                            <label for="calc-hours" class="block text-[11px] font-medium text-muted mb-1">Duration (h)</label>
+                            <input id="calc-hours" type="number" min="0" step="0.5" value="2" class="w-full bg-transparent text-base font-mono font-semibold text-ink focus:outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Output Readout Box -->
+                    <div class="mt-5 bg-alabaster border border-hairline rounded-xl p-4">
+                        <div class="text-[11px] font-mono uppercase tracking-wider text-muted">Total Energy Output</div>
+                        <div class="mt-2 flex items-baseline justify-between gap-2 flex-wrap">
+                            <div>
+                                <span id="energy-wh" class="text-3xl font-semibold font-mono text-ink">480</span>
+                                <span class="text-xs font-mono text-muted ml-1">Wh</span>
+                            </div>
+                            <div class="text-right">
+                                <span id="energy-kwh" class="text-lg font-medium font-mono text-stone-700">0.48</span>
+                                <span class="text-xs font-mono text-muted ml-1">kWh</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between text-xs text-muted">
+                    <span class="font-mono text-[11px]">Baseline: 24V × 10A × 2h</span>
+                    <button onclick="resetEnergyDefaults()" class="text-ink hover:text-stone-600 font-medium underline underline-offset-4 transition">Reset</button>
+                </div>
+            </div>
+
+            <!-- Device Dashboard Summary & Console Stream (7 cols) -->
+            <div class="lg:col-span-7 bg-white border border-hairline rounded-2xl p-6 shadow-[0_1px_3px_rgba(28,25,23,0.03)] flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-5">
+                        <div>
+                            <h3 class="text-sm font-semibold text-ink">Device Dashboard</h3>
+                            <p class="text-xs font-mono text-muted mt-0.5">display_dashboard(statuses) & telemetry output</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="printDashboardSnapshot()" class="text-xs font-medium text-ink hover:bg-stone-100 px-3 py-1.5 rounded-lg bg-alabaster border border-hairline transition">
+                                Print Snapshot
+                            </button>
+                            <button onclick="clearEventLog()" class="text-xs text-muted hover:text-ink px-2.5 py-1.5 rounded-lg hover:bg-stone-100 transition">
+                                Clear
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Key-Value Status Matrix -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+                        <div class="bg-alabaster border border-hairline rounded-xl p-3">
+                            <div class="text-[11px] font-mono text-muted">Temperature</div>
+                            <div id="dash-status-temp" class="text-xs sm:text-sm font-semibold text-emerald-800 mt-1 truncate">Normal</div>
+                        </div>
+                        <div class="bg-alabaster border border-hairline rounded-xl p-3">
+                            <div class="text-[11px] font-mono text-muted">Humidity</div>
+                            <div id="dash-status-humidity" class="text-xs sm:text-sm font-semibold text-emerald-800 mt-1 truncate">Normal</div>
+                        </div>
+                        <div class="bg-alabaster border border-hairline rounded-xl p-3">
+                            <div class="text-[11px] font-mono text-muted">Water Level</div>
+                            <div id="dash-status-water" class="text-xs sm:text-sm font-semibold text-emerald-800 mt-1 truncate">Normal</div>
+                        </div>
+                        <div class="bg-alabaster border border-hairline rounded-xl p-3">
+                            <div class="text-[11px] font-mono text-muted">Energy Output</div>
+                            <div id="dash-status-energy" class="text-xs sm:text-sm font-mono font-semibold text-ink mt-1 truncate">480 Wh</div>
+                        </div>
+                    </div>
+
+                    <!-- Timestamped Console Stream -->
+                    <div class="bg-alabaster border border-hairline rounded-xl p-3.5">
+                        <div class="flex items-center justify-between text-[11px] font-mono text-muted pb-2 mb-2 border-b border-hairline">
+                            <span>CONSOLE OUTPUT STREAM</span>
+                            <span id="log-count">1 entry</span>
+                        </div>
+                        <div id="event-log" class="h-36 overflow-y-auto space-y-1.5 font-mono text-xs pr-1">
+                            <!-- Log entries injected dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. APPLICATION STATE
+        // =========================================================================
+        const state = {
+            temp: 25,
+            humidity: 25,
+            water: 25,
+            voltage: 24,
+            current: 10,
+            hours: 2,
+            isShutdown: false,
+            prevStatuses: {
+                temp: 'Normal',
+                humidity: 'Normal',
+                water: 'Normal',
+                critical: false
+            },
+            sequenceTimer: null
+        };
+
+        // =========================================================================
+        // 2. PYTHON-ALIGNED SENSOR & ENERGY LOGIC
+        // =========================================================================
+
+        /**
+         * check_temperature(temp)
+         * >= 40 -> "High Temperature"
+         * >= 30 -> "Temperature Rising"
+         * <= 15 -> "Temperature Low"
+         * else  -> "Normal"
+         */
+        function checkTemperature(temp) {
+            if (temp >= 40) {
+                return { label: "High Temperature", tone: "danger" };
+            } else if (temp >= 30) {
+                return { label: "Temperature Rising", tone: "warning" };
+            } else if (temp <= 15) {
+                return { label: "Temperature Low", tone: "low" };
+            } else {
+                return { label: "Normal", tone: "normal" };
+            }
+        }
+
+        /**
+         * check_humidity(humidity)
+         * >= 50 -> "High Humidity"
+         * >= 40 -> "Humidity Rising"
+         * <= 15 -> "Humidity Low"
+         * else  -> "Normal"
+         */
+        function checkHumidity(humidity) {
+            if (humidity >= 50) {
+                return { label: "High Humidity", tone: "danger" };
+            } else if (humidity >= 40) {
+                return { label: "Humidity Rising", tone: "warning" };
+            } else if (humidity <= 15) {
+                return { label: "Humidity Low", tone: "low" };
+            } else {
+                return { label: "Normal", tone: "normal" };
+            }
+        }
+
+        /**
+         * check_water_level(level)
+         * >= 40 -> "High Level"
+         * >= 30 -> "Level Rising"
+         * <= 15 -> "Level Low"
+         * else  -> "Normal"
+         */
+        function checkWaterLevel(level) {
+            if (level >= 40) {
+                return { label: "High Level", tone: "danger" };
+            } else if (level >= 30) {
+                return { label: "Level Rising", tone: "warning" };
+            } else if (level <= 15) {
+                return { label: "Level Low", tone: "low" };
+            } else {
+                return { label: "Normal", tone: "normal" };
+            }
+        }
+
+        /**
+         * calculate_energy(voltage, current, hours)
+         */
+        function calculateEnergy(voltage, current, hours) {
+            const powerWatts = voltage * current;
+            const energyWh = powerWatts * hours;
+            const energyKwh = energyWh / 1000;
+            return { powerWatts, energyWh, energyKwh };
+        }
+
+        // =========================================================================
+        // 3. CLASSY MINIMAL PALETTE TOKENS
+        // =========================================================================
+
+        const toneStyles = {
+            normal: {
+                badge: "bg-emerald-50 text-emerald-800 border-emerald-200/80",
+                bar: "bg-emerald-600",
+                cardBorder: "border-hairline",
+                dashText: "text-emerald-800"
+            },
+            low: {
+                badge: "bg-sky-50 text-sky-800 border-sky-200/80",
+                bar: "bg-sky-600",
+                cardBorder: "border-sky-200",
+                dashText: "text-sky-800"
+            },
+            warning: {
+                badge: "bg-amber-50 text-amber-800 border-amber-200/80",
+                bar: "bg-amber-500",
+                cardBorder: "border-amber-200",
+                dashText: "text-amber-800"
+            },
+            danger: {
+                badge: "bg-rose-50 text-rose-800 border-rose-200/80",
+                bar: "bg-rose-600",
+                cardBorder: "border-rose-300",
+                dashText: "text-rose-800"
+            }
+        };
+
+        function renderSensorCard(type, value, maxVal, statusObj) {
+            const styles = toneStyles[statusObj.tone];
+            const card = document.getElementById(`card-${type}`);
+            const badge = document.getElementById(`badge-${type}`);
+            const valEl = document.getElementById(`val-${type}`);
+            const barEl = document.getElementById(`bar-${type}`);
+            const dashEl = document.getElementById(`dash-status-${type}`);
+
+            card.className = `bg-white border ${styles.cardBorder} rounded-2xl p-6 shadow-[0_1px_3px_rgba(28,25,23,0.03)] flex flex-col justify-between transition-colors`;
+
+            badge.className = `px-2.5 py-0.5 text-[11px] font-medium rounded-full border ${styles.badge}`;
+            badge.textContent = statusObj.label;
+
+            valEl.textContent = value;
+            const pct = Math.min(100, Math.max(0, (value / maxVal) * 100));
+            barEl.className = `h-full ${styles.bar} rounded-full transition-all duration-200`;
+            barEl.style.width = `${pct}%`;
+
+            dashEl.className = `text-xs sm:text-sm font-semibold ${styles.dashText} mt-1 truncate`;
+            dashEl.textContent = statusObj.label;
+        }
+
+        function appendEventLog(message, tone = "info") {
+            const logContainer = document.getElementById("event-log");
+            const now = new Date();
+            const timestamp = now.toTimeString().split(" ")[0];
+
+            const colorMap = {
+                info: "text-stone-700",
+                normal: "text-emerald-800",
+                low: "text-sky-800",
+                warning: "text-amber-800",
+                danger: "text-rose-700 font-semibold"
+            };
+
+            const entry = document.createElement("div");
+            entry.className = `flex items-start gap-2.5 ${colorMap[tone] || colorMap.info}`;
+            entry.innerHTML = `<span class="text-stone-400 shrink-0">[${timestamp}]</span><span class="break-words">${message}</span>`;
+
+            logContainer.prepend(entry);
+
+            while (logContainer.children.length > 50) {
+                logContainer.removeChild(logContainer.lastChild);
+            }
+
+            const count = logContainer.children.length;
+            document.getElementById("log-count").textContent = `${count} ${count === 1 ? 'entry' : 'entries'}`;
+        }
+
+        function clearEventLog() {
+            const logContainer = document.getElementById("event-log");
+            logContainer.innerHTML = "";
+            appendEventLog("Console buffer cleared.", "info");
+        }
+
+        // =========================================================================
+        // 4. DASHBOARD UPDATE & ALERT EVALUATION
+        // =========================================================================
+
+        function updateDashboard() {
+            // Sync inputs with state
+            document.getElementById("slider-temp").value = state.temp;
+            document.getElementById("input-temp").value = state.temp;
+            document.getElementById("slider-humidity").value = state.humidity;
+            document.getElementById("input-humidity").value = state.humidity;
+            document.getElementById("slider-water").value = state.water;
+            document.getElementById("input-water").value = state.water;
+
+            // Evaluate sensor functions
+            const tempStatus = checkTemperature(state.temp);
+            const humidityStatus = checkHumidity(state.humidity);
+            const waterStatus = checkWaterLevel(state.water);
+
+            renderSensorCard("temp", state.temp, 70, tempStatus);
+            renderSensorCard("humidity", state.humidity, 100, humidityStatus);
+            renderSensorCard("water", state.water, 100, waterStatus);
+
+            // Log Python-style print output on threshold transitions
+            if (tempStatus.label !== state.prevStatuses.temp) {
+                appendEventLog(`Temperature: ${state.temp} → ${tempStatus.label}`, tempStatus.tone);
+                state.prevStatuses.temp = tempStatus.label;
+            }
+            if (humidityStatus.label !== state.prevStatuses.humidity) {
+                appendEventLog(`Humidity: ${state.humidity} → ${humidityStatus.label}`, humidityStatus.tone);
+                state.prevStatuses.humidity = humidityStatus.label;
+            }
+            if (waterStatus.label !== state.prevStatuses.water) {
+                appendEventLog(`Level: ${state.water} → ${waterStatus.label}`, waterStatus.tone);
+                state.prevStatuses.water = waterStatus.label;
+            }
+
+            // Evaluate generate_alert(statuses, temp) when temp >= 50
+            const alertBanner = document.getElementById("critical-alert-banner");
+            if (state.isShutdown) {
+                alertBanner.classList.add("hidden");
+            } else if (state.temp >= 50) {
+                alertBanner.classList.remove("hidden");
+                document.getElementById("alert-temp-readout").textContent = `${state.temp}°C (≥ 50°C Threshold)`;
+
+                if (!state.prevStatuses.critical) {
+                    appendEventLog("Warning: PLZ SHUTDOWN YOUR DEVICE", "danger");
+                    printDashboardSnapshot();
+                    state.prevStatuses.critical = true;
+                }
+            } else {
+                alertBanner.classList.add("hidden");
+                state.prevStatuses.critical = false;
+            }
+
+            updateEnergyUI();
+        }
+
+        function updateEnergyUI() {
+            const activeCurrent = state.isShutdown ? 0 : state.current;
+            const { powerWatts, energyWh, energyKwh } = calculateEnergy(state.voltage, activeCurrent, state.hours);
+
+            document.getElementById("power-draw-badge").textContent = state.isShutdown
+                ? "0 W (Standby)"
+                : `${powerWatts.toLocaleString(undefined, { maximumFractionDigits: 1 })} W`;
+            document.getElementById("energy-wh").textContent = energyWh.toLocaleString(undefined, { maximumFractionDigits: 2 });
+            document.getElementById("energy-kwh").textContent = energyKwh.toLocaleString(undefined, { maximumFractionDigits: 3 });
+
+            const dashEnergyEl = document.getElementById("dash-status-energy");
+            dashEnergyEl.textContent = state.isShutdown
+                ? "0 Wh (Off)"
+                : `${energyWh.toLocaleString(undefined, { maximumFractionDigits: 1 })} Wh`;
+        }
+
+        function printDashboardSnapshot() {
+            const t = checkTemperature(state.temp).label;
+            const h = checkHumidity(state.humidity).label;
+            const w = checkWaterLevel(state.water).label;
+            appendEventLog(`--- Device Dashboard --- Temperature: ${t} | Humidity: ${h} | Water Level: ${w}`, "info");
+        }
+
+        // =========================================================================
+        // 5. CONTROLS, PRESETS & SHUTDOWN HANDLERS
+        // =========================================================================
+
+        function setControlsDisabled(disabled) {
+            const ids = ["slider-temp", "input-temp", "slider-humidity", "input-humidity", "slider-water", "input-water"];
+            ids.forEach(id => {
+                document.getElementById(id).disabled = disabled;
+            });
+            document.querySelectorAll(".preset-btn").forEach(btn => {
+                btn.disabled = disabled;
+                btn.classList.toggle("opacity-45", disabled);
+                btn.classList.toggle("cursor-not-allowed", disabled);
+            });
+            const seqBtn = document.getElementById("sequence-btn");
+            seqBtn.disabled = disabled;
+            seqBtn.classList.toggle("opacity-45", disabled);
+            seqBtn.classList.toggle("cursor-not-allowed", disabled);
+
+            document.getElementById("sensors-container").classList.toggle("opacity-60", disabled);
+        }
+
+        function initiateShutdown() {
+            stopSequenceSimulation();
+            state.isShutdown = true;
+
+            const powerBadge = document.getElementById("power-badge");
+            powerBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-mono font-medium rounded-full bg-stone-100 text-stone-600 border border-hairline";
+            powerBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-stone-400"></span>STANDBY`;
+
+            const iconBox = document.getElementById("system-status-indicator");
+            iconBox.className = "w-11 h-11 rounded-xl bg-stone-100 border border-hairline flex items-center justify-center text-stone-400 shrink-0 transition-colors";
+
+            document.getElementById("shutdown-state-banner").classList.remove("hidden");
+            setControlsDisabled(true);
+
+            appendEventLog("SHUTDOWN INITIATED: Device placed in powered-off standby.", "danger");
+            updateDashboard();
+        }
+
+        function restorePower() {
+            state.isShutdown = false;
+            if (state.temp >= 50) {
+                state.temp = 25;
+            }
+
+            const powerBadge = document.getElementById("power-badge");
+            powerBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-mono font-medium rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80";
+            powerBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>ACTIVE`;
+
+            const iconBox = document.getElementById("system-status-indicator");
+            iconBox.className = "w-11 h-11 rounded-xl bg-stone-50 border border-hairline flex items-center justify-center text-stone-800 shrink-0 transition-colors";
+
+            document.getElementById("shutdown-state-banner").classList.add("hidden");
+            setControlsDisabled(false);
+
+            appendEventLog("POWER RESTORED: Sensors active and polling.", "normal");
+            updateDashboard();
+        }
+
+        function setSensorValue(type, value) {
+            if (state.isShutdown) return;
+            state[type] = value;
+            updateDashboard();
+        }
+
+        function resetAllSensors() {
+            if (state.isShutdown) return;
+            stopSequenceSimulation();
+            state.temp = 25;
+            state.humidity = 25;
+            state.water = 25;
+            appendEventLog("All sensors reset to baseline (25).", "info");
+            updateDashboard();
+        }
+
+        function stopSequenceSimulation() {
+            if (state.sequenceTimer) {
+                clearInterval(state.sequenceTimer);
+                state.sequenceTimer = null;
+            }
+            document.getElementById("sequence-icon-play").classList.remove("hidden");
+            document.getElementById("sequence-icon-stop").classList.add("hidden");
+            document.getElementById("sequence-btn-label").textContent = "Simulate Sequence";
+        }
+
+        function toggleSequenceSimulation() {
+            if (state.isShutdown) return;
+
+            if (state.sequenceTimer) {
+                stopSequenceSimulation();
+                appendEventLog("Sequence simulation stopped.", "info");
+                return;
+            }
+
+            const sequence = [10, 25, 35, 45, 52];
+            let idx = 0;
+
+            document.getElementById("sequence-icon-play").classList.add("hidden");
+            document.getElementById("sequence-icon-stop").classList.remove("hidden");
+            document.getElementById("sequence-btn-label").textContent = "Stop Sequence";
+
+            appendEventLog("Starting sequence simulation [10, 25, 35, 45, 52]...", "info");
+
+            const applyStep = (val) => {
+                state.temp = val;
+                state.humidity = val;
+                state.water = val;
+                updateDashboard();
+            };
+
+            applyStep(sequence[0]);
+
+            state.sequenceTimer = setInterval(() => {
+                idx++;
+                if (idx >= sequence.length || state.isShutdown) {
+                    stopSequenceSimulation();
+                    if (!state.isShutdown) {
+                        appendEventLog("Sequence simulation [10, 25, 35, 45, 52] finished.", "info");
+                    }
+                    return;
+                }
+                applyStep(sequence[idx]);
+            }, 1400);
+        }
+
+        function resetEnergyDefaults() {
+            state.voltage = 24;
+            state.current = 10;
+            state.hours = 2;
+            document.getElementById("calc-voltage").value = 24;
+            document.getElementById("calc-current").value = 10;
+            document.getElementById("calc-hours").value = 2;
+            updateEnergyUI();
+            appendEventLog("ENERGY: 480 (Reset to 24V, 10A, 2h)", "info");
+        }
+
+        // =========================================================================
+        // 6. EVENT LISTENERS
+        // =========================================================================
+
+        function bindSensorInput(type, min, max) {
+            const slider = document.getElementById(`slider-${type}`);
+            const numInput = document.getElementById(`input-${type}`);
+
+            slider.addEventListener("input", (e) => {
+                if (state.isShutdown) return;
+                state[type] = Number(e.target.value);
+                updateDashboard();
+            });
+
+            numInput.addEventListener("input", (e) => {
+                if (state.isShutdown) return;
+                let val = Number(e.target.value);
+                if (isNaN(val)) val = min;
+                val = Math.max(min, Math.min(max, val));
+                state[type] = val;
+                updateDashboard();
+            });
+        }
+
+        function bindEnergyInput(id, key) {
+            document.getElementById(id).addEventListener("input", (e) => {
+                let val = parseFloat(e.target.value);
+                if (isNaN(val) || val < 0) val = 0;
+                state[key] = val;
+                updateEnergyUI();
+            });
+        }
+
+        window.addEventListener("DOMContentLoaded", () => {
+            bindSensorInput("temp", 0, 70);
+            bindSensorInput("humidity", 0, 100);
+            bindSensorInput("water", 0, 100);
+
+            bindEnergyInput("calc-voltage", "voltage");
+            bindEnergyInput("calc-current", "current");
+            bindEnergyInput("calc-hours", "hours");
+
+            appendEventLog("System initialized. Telemetry thresholds active.", "normal");
+            updateDashboard();
+        });
+    </script>
+</body>
+</html>
